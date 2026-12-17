@@ -170,7 +170,19 @@ export function preview(data: unknown, s: State, term: string): Preview {
       const column = (names: string[], fallback = -1) => row[pick(names, fallback)]
       const code = String(column(["ma mon", "ma hp", "ma hoc phan", "code"], 0) ?? "").trim(),
         name = String(column(["ten mon", "ten hoc phan", "name", "ten hp"], 1) ?? "")
-      const value = column(["diem", "diem tong ket", "diem he 10", "score", "he 10"], 3)
+      const value = column(
+        [
+          "diem",
+          "diem tong ket",
+          "diem tong ket hp",
+          "diem he 10",
+          "diem so",
+          "diem hoc phan",
+          "score",
+          "he 10",
+        ],
+        3,
+      )
       const n = column(["hoc ky", "semester"], 4),
         year = column(["nam", "nam hoc", "year"], 5)
       const id =
@@ -219,17 +231,76 @@ export function preview(data: unknown, s: State, term: string): Preview {
   }
   return { rows, errors }
 }
+function hasTableHeader(line: string) {
+  const value = normal(line)
+  return (
+    /\bma\s*(mon|hp|hoc phan)\b|\bcode\b/.test(value) &&
+    /\b(tin chi|so tin chi|credits|\btc\b)/.test(value) &&
+    /\b(diem|score|grade)\b/.test(value)
+  )
+}
+
+function repairDecimalComma(rows: string[][]): string[][] {
+  if (rows.length < 2) return rows
+  const header = rows[0].map((cell) => normal(cell).trim())
+  const scoreIndex = header.findIndex((cell) =>
+    [
+      "diem",
+      "diem tong ket",
+      "diem tong ket hp",
+      "diem he 10",
+      "diem so",
+      "diem hoc phan",
+      "score",
+      "he 10",
+    ].includes(cell),
+  )
+  if (scoreIndex < 0) return rows
+
+  return [
+    rows[0],
+    ...rows.slice(1).map((row) => {
+      if (row.length !== header.length + 1 || scoreIndex + 1 >= row.length) return row
+      const whole = row[scoreIndex].trim()
+      const fraction = row[scoreIndex + 1].trim()
+      if (!/^\d{1,2}$/.test(whole) || !/^\d$/.test(fraction) || Number(whole + "." + fraction) > 10)
+        return row
+      const repaired = [...row]
+      repaired.splice(scoreIndex, 2, whole + "." + fraction)
+      return repaired
+    }),
+  ]
+}
+
 export function parseText(text: string, s: State, term: string) {
-  const lines = text.trim().split(/\r?\n/)
-  const raw =
-    lines[0]?.includes(";") || lines[0]?.includes(",") || lines[0]?.includes("\t")
-      ? Papa.parse<string[]>(text.trim(), { skipEmptyLines: true }).data
-      : lines.map((line) => {
-          const a = line
-            .trim()
-            .match(/^(?:\d+\s+)?([\w.-]+)\s+(.+?)\s+(\d+)\s+(\d+(?:[.,]\d+)?)(?:\s+[A-F]\+?)?$/i)
-          return a ? a.slice(1) : [line]
-        })
+  const normalizedText = text.replace(/^\uFEFF/, "").replace(/\r/g, "")
+  const lines = normalizedText.split("\n").filter((line) => line.trim())
+  if (!lines.length) return { rows: [], errors: [] }
+
+  if (hasTableHeader(lines[0]) && /[,;\t|]/.test(lines[0])) {
+    const first = lines[0]
+    const delimiter =
+      first.includes("\t") || first.includes("|") ? "\t" : first.includes(";") ? ";" : ","
+    const source = delimiter === "\t" ? normalizedText.replace(/\|/g, "\t") : normalizedText
+    const parsed = Papa.parse<string[]>(source.trim(), { delimiter, skipEmptyLines: true })
+    const rows = repairDecimalComma(parsed.data)
+    const result = preview(rows, s, term)
+    if (parsed.errors.length) {
+      result.errors.unshift(
+        ...parsed.errors
+          .slice(0, 10)
+          .map((error) => "Dòng CSV " + (error.row + 1) + " · " + error.message),
+      )
+    }
+    return result
+  }
+
+  const pattern =
+    /^(?:\d{1,3}\s+)?([A-Z0-9][A-Z0-9._-]{0,35})[\s,;|\t]+(.+?)[\s,;|\t]+(\d{1,3})[\s,;|\t]+(\d+(?:[.,]\d+)?)(?:[\s,;|\t]+([A-F](?:\+)?|[PXIR]))?$/i
+  const raw = lines.map((line) => {
+    const match = line.trim().match(pattern)
+    return match ? match.slice(1, 5) : [line.trim()]
+  })
   return preview(raw, s, term)
 }
 export async function ocr(file: File, progress: (s: string) => void) {
