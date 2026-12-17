@@ -252,9 +252,12 @@ export function usePlanner() {
       dirty: !demo,
       log: [new Date().toLocaleString("vi-VN") + " · " + label, ...old.log].slice(0, 60),
     }
+    void cache(key, n)
+      .then(() => {
+        if (current.current === n) notify(label)
+      })
+      .catch(() => notify("Chưa lưu được vào bộ nhớ. Xuất bản sao JSON ngay."))
     show(n, key)
-    void cache(key, n).catch(() => notify("Không đủ bộ nhớ. Xuất bản sao JSON ngay."))
-    notify(label)
     return true
   }
   function undo(redo = false) {

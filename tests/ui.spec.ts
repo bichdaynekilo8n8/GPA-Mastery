@@ -150,3 +150,25 @@ test("Pages dùng tư vấn và xuất, đọc lại Excel khi ngoại tuyến",
   await expect(page.getByRole("dialog")).toContainText("Trùng ")
   await expect(btn(page, "Nhập các dòng hợp lệ")).toBeDisabled()
 })
+
+test("Giữ dữ liệu nếu tải lại ngay trong lượt bấm xác nhận nhập", async ({ page }) => {
+  await go(page, "Bảng điểm")
+  await btn(page, "Nhập").click()
+  await page.getByLabel("Chọn tệp").setInputFiles({
+    name: "rapid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Mã môn,Tên môn,Tín chỉ,Điểm\nRELOAD1,Kiểm thử,3,8"),
+  })
+  const save = btn(page, "Nhập các dòng hợp lệ")
+  await expect(save).toBeEnabled()
+  await Promise.all([
+    page.waitForEvent("load"),
+    save.evaluate((button: HTMLButtonElement) => {
+      button.click()
+      location.reload()
+    }),
+  ])
+  await expect(page.locator("h1")).toBeVisible()
+  await go(page, "Bảng điểm")
+  await expect(page.getByText("RELOAD1", { exact: true })).toHaveCount(1)
+})

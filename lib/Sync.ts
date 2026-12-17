@@ -13,22 +13,45 @@ export async function remote(): Promise<Remote | null> {
   if (r.data) state.parse(r.data)
   return r
 }
-export function cache(key: string, value?: Snapshot): Promise<Snapshot | undefined> {
-  return new Promise((resolve, reject) => {
+// Reuse the connection opened when the profile was read. Opening IndexedDB
+// again on every save can leave a pending open request behind during navigation.
+let connection: IDBDatabase | undefined
+let opening: Promise<IDBDatabase> | undefined
+function connect(): Promise<IDBDatabase> {
+  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(storageKey("mastery"), 1)
     req.onupgradeneeded = () => req.result.createObjectStore("profiles")
     req.onerror = () => reject(req.error)
     req.onsuccess = () => {
-      const db = req.result,
-        t = db.transaction("profiles", value ? "readwrite" : "readonly"),
-        store = t.objectStore("profiles")
-      const op = value ? store.put(value, key) : store.get(key)
-      t.oncomplete = () => {
+      const db = req.result
+      connection = db
+      const release = () => {
+        if (connection === db) connection = undefined
         db.close()
-        resolve(value ?? op.result)
       }
-      t.onabort = () => reject(t.error)
+      db.onversionchange = release
+      db.onclose = release
+      resolve(db)
     }
+  }).finally(() => {
+    opening = undefined
+  })
+  return opening
+}
+export async function cache(key: string, value?: Snapshot): Promise<Snapshot | undefined> {
+  const db = connection ?? (await connect())
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(
+      "profiles",
+      value ? "readwrite" : "readonly",
+      value ? { durability: "strict" } : undefined,
+    )
+    const store = t.objectStore("profiles")
+    const op = value ? store.put(value, key) : store.get(key)
+    t.oncomplete = () => resolve(value ?? op.result)
+    t.onabort = () => reject(t.error ?? new Error("Không lưu được hồ sơ."))
+    // Submit the entire write before handing control back to the UI.
+    if (value) t.commit?.()
   })
 }
 export function fresh(demo: boolean): Snapshot {
