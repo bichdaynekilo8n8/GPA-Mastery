@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useApp } from "./store"
 import { Modal, Field, Picker } from "./UI"
 import { headers } from "@/lib/Sync"
@@ -11,11 +11,20 @@ export function Data() {
     [p, set] = useState<Preview>(),
     [raw, write] = useState(""),
     [busy, wait] = useState(""),
-    [error, warn] = useState("")
+    [error, warn] = useState(""),
+    [source, keepSource] = useState<{ kind: "text" | "rows"; value: unknown }>()
+
+  useEffect(() => {
+    if (!source) return
+    set(
+      source.kind === "text" ? parseText(String(source.value), s, term) : preview(source.value, s, term),
+    )
+  }, [term, source, s])
   async function process(file?: File) {
     wait("Đang đọc…")
     warn("")
     set(undefined)
+    keepSource(undefined)
     write("")
     try {
       if (!file) {
@@ -25,18 +34,26 @@ export function Data() {
           body: JSON.stringify({ kind: "qldt" }),
         })
         if (!res.ok) throw Error("Không đọc được QLĐT")
-        set(preview(((await res.json()) as { courses: unknown[] }).courses, s, term))
+        const data = ((await res.json()) as { courses: unknown[] }).courses
+        set(preview(data, s, term))
+        keepSource({ kind: "rows", value: data })
         return
       }
       if (file.size > 16e6) throw Error("Tệp quá 16 MB")
       const kind = file.name.split(".").pop()?.toLowerCase()
-      if (kind === "json") set(preview(JSON.parse(await file.text()), s, term))
-      else if (kind === "xlsx")
-        set(preview(await (await import("read-excel-file")).default(file), s, term))
-      else {
+      if (kind === "json") {
+        const data = JSON.parse(await file.text())
+        set(preview(data, s, term))
+        if (Array.isArray(data)) keepSource({ kind: "rows", value: data })
+      } else if (kind === "xlsx") {
+        const data = await (await import("read-excel-file")).default(file)
+        set(preview(data, s, term))
+        keepSource({ kind: "rows", value: data })
+      } else {
         const txt = kind === "csv" ? await file.text() : await ocr(file, wait)
         write(txt)
         set(parseText(txt, s, term))
+        keepSource({ kind: "text", value: txt })
       }
     } catch (e) {
       warn(e instanceof Error ? e.message : "Không thể đọc tệp")
@@ -75,8 +92,8 @@ export function Data() {
         <div className="stack">
           <Picker />
           <small>
-            XLSX, CSV, JSON, ảnh hoặc PDF. Cột theo thứ tự Mã môn, Tên môn, Tín chỉ, Điểm, Học kỳ, Năm.
-            Thiếu kỳ và năm sẽ dùng kỳ đang chọn. OCR chạy tại thiết bị, hãy kiểm tra từng dòng.
+            XLSX, CSV, JSON, ảnh hoặc PDF. Có thể dùng các cột mã môn, tên học phần, tín chỉ, điểm số,
+            học kỳ và năm. OCR chạy tại thiết bị. Kiểm tra kỳ và từng dòng trước khi nhập.
           </small>
           <input
             aria-label="Chọn tệp"
@@ -104,10 +121,18 @@ export function Data() {
                 value={raw}
                 onChange={(e) => {
                   write(e.target.value)
+                  keepSource(undefined)
                   set(undefined)
                 }}
               />
-              <button onClick={() => set(parseText(raw, s, term))}>Kiểm tra lại sau khi sửa</button>
+              <button
+                onClick={() => {
+                  set(parseText(raw, s, term))
+                  keepSource({ kind: "text", value: raw })
+                }}
+              >
+                Kiểm tra lại sau khi sửa
+              </button>
             </>
           )}
           {p && (
