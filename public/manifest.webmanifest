@@ -1,1 +1,1 @@
-{"name":"GPA Mastery","short_name":"GPA Mastery","lang":"vi","start_url":"/","display":"standalone","theme_color":"#5c4ce7","background_color":"#f6f7fb","icons":[{"src":"/brand.webp","sizes":"1254x1254","type":"image/webp"}]}
+{"name":"GPA Mastery","short_name":"GPA Mastery","lang":"vi","start_url":"./","scope":"./","display":"standalone","theme_color":"#5c4ce7","background_color":"#f6f7fb","icons":[{"src":"./brand.webp","sizes":"1254x1254","type":"image/webp"}]}

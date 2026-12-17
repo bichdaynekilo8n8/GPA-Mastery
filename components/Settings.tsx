@@ -1,3 +1,4 @@
+import { storageKey } from "@/lib/platform"
 import { useState } from "react"
 import { Plus, Trash2, Download, Upload, History } from "lucide-react"
 import { extended, ute } from "@/lib/GradingRules"
@@ -121,7 +122,7 @@ export function Settings() {
     } = useApp(),
     [r, set] = useState(s.rules),
     [name, rename] = useState(s.name),
-    [trusted, trust] = useState(() => localStorage.trusted === "yes")
+    [trusted, trust] = useState(() => localStorage[storageKey("trusted")] === "yes")
   const source = r.source
   return (
     <>
@@ -158,8 +159,8 @@ export function Settings() {
                     checked={trusted}
                     onChange={(e) => {
                       trust(e.target.checked)
-                      localStorage.trusted = e.target.checked ? "yes" : "no"
-                      if (!e.target.checked) delete localStorage.last
+                      localStorage[storageKey("trusted")] = e.target.checked ? "yes" : "no"
+                      if (!e.target.checked) delete localStorage[storageKey("last")]
                       else void open(false)
                     }}
                   />{" "}

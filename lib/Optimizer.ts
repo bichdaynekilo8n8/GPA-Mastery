@@ -96,7 +96,8 @@ export function plan(s: State, term: string, goal: Goal, aim: Aim, target = s.go
   }
   const done = base.rows
   let denominator = base.credits,
-    repeat = 0
+    repeat = 0,
+    replacedPoints = 0
   const groups = tasks.map((c) => {
     const old = done.find((e) => e.c.code === c.code)
     const orig = (old?.points ?? 0) * (old?.c.credits ?? 0)
@@ -133,18 +134,23 @@ export function plan(s: State, term: string, goal: Goal, aim: Aim, target = s.go
     }
     denominator += c.credits - (old?.c.credits ?? 0)
 
-    if (old && !old.pass) repeat += old.c.credits
+    if (old) {
+      repeat += old.c.credits
+      replacedPoints += orig
+    }
     const passing = options.filter((o) => o.letter !== "F")
-    return goal === "graduation" && passing.length ? passing : options
+    return passing.length ? passing : options
   })
+  // Reserve each named task's credits once, even when its cap prevents a pass.
+  // Its grade is already in groups. An additional anonymous A would inflate the ceiling.
   const projected = [...items, ...tasks.filter((c) => c.term === "__future")].map((c) =>
-    pending(c) ? fill(c, 10) : c,
+    pending(c) ? { ...c, mode: "exempt" as const } : c,
   )
   const left = goal === "graduation" ? graduation(s, summarize(projected, terms, r)).left : 0
   const future = left * Math.min(4, r.bands[0].points)
   const required = needed(
     target,
-    { ...base, credits: base.credits - repeat },
+    { ...base, credits: base.credits - repeat, weighted: base.weighted - replacedPoints },
     denominator + left - base.credits + repeat,
   )
   const result = optimize(groups, aim, target, denominator + left, r.gpaDigits, base.weighted + future)

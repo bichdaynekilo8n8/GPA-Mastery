@@ -5,7 +5,7 @@ async function go(p: Page, name: string) {
   await p.locator("nav").getByRole("button", { name, exact: true }).click()
 }
 test.beforeEach(async ({ page }) => {
-  await page.goto("/")
+  await page.goto("./")
   await expect(page.getByRole("heading", { name: "Tổng quan học tập" })).toBeVisible()
 })
 test("Nhập tổng kết → lưu, hoàn tác, làm lại, IndexedDB", async ({ page }) => {
@@ -56,13 +56,11 @@ test("Kịch bản, bộ tính, tối ưu và các trang lập kế hoạch", as
 test("CSV không tự ghi khi xem trước", async ({ page }) => {
   await go(page, "Bảng điểm")
   await btn(page, "Nhập").click()
-  await page
-    .getByLabel("Chọn tệp")
-    .setInputFiles({
-      name: "test.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("Mã môn,Tên môn,Tín chỉ,Điểm\nZ99,Đồ án,3,8\nZ99,Đồ án,3,9"),
-    })
+  await page.getByLabel("Chọn tệp").setInputFiles({
+    name: "test.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Mã môn,Tên môn,Tín chỉ,Điểm\nZ99,Đồ án,3,8\nZ99,Đồ án,3,9"),
+  })
   await expect(page.getByRole("dialog")).toContainText("1 hợp lệ")
   await btn(page, "Nhập các dòng hợp lệ").click()
   await expect(page.getByText("Z99", { exact: true })).toHaveCount(1)
@@ -79,10 +77,76 @@ test("Bản production tải lại ngoại tuyến", async ({ page, context }) =
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
   })
-  await expect.poll(() => page.evaluate(async () => !!(await caches.match("/")))).toBe(true)
+  await expect
+    .poll(() => page.evaluate(async () => !!(await caches.match(new URL("./", location.href).href))))
+    .toBe(true)
   await page.reload()
   await expect(page.locator("h1")).toBeVisible()
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator("h1")).toBeVisible()
+})
+
+test("Pages mở được hồ sơ cá nhân, tách mẫu, giữ điểm sau tải lại và không gọi API", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.TEST_PWA !== "1" || !page.url().includes("/GPA-Mastery/"),
+    "Chỉ dành cho bản GitHub Pages",
+  )
+  const requests: string[] = []
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.includes("/api/")) requests.push(r.url())
+  })
+  await btn(page, "Hồ sơ").click()
+  await btn(page, "Mở hồ sơ cá nhân").click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await go(page, "Bảng điểm")
+  await btn(page, "Nhập").click()
+  await page.getByLabel("Chọn tệp").setInputFiles({
+    name: "ketqua.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Mã HP;Tên học phần;TC;Điểm;Điểm tổng kết\nQA987;Cơ sở dữ liệu;3;2;8,45"),
+  })
+  await expect(page.getByRole("dialog")).toContainText("8.50")
+  await btn(page, "Nhập các dòng hợp lệ").click()
+  await expect(page.getByText("QA987", { exact: true })).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator("h1")).toBeVisible()
+  await go(page, "Bảng điểm")
+  await expect(page.getByText("QA987", { exact: true })).toHaveCount(1)
+  await btn(page, "Hồ sơ").click()
+  await btn(page, "Xem dữ liệu mẫu").click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await go(page, "Bảng điểm")
+  await expect(page.getByText("QA987", { exact: true })).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test("Pages dùng tư vấn và xuất, đọc lại Excel khi ngoại tuyến", async ({ page, context }, info) => {
+  test.skip(
+    process.env.TEST_PWA !== "1" || !page.url().includes("/GPA-Mastery/"),
+    "Chỉ dành cho bản GitHub Pages",
+  )
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.reload()
+  await expect(page.locator("h1")).toBeVisible()
+  await context.setOffline(true)
+  await go(page, "AI Advisor")
+  await page.getByLabel("Câu hỏi").fill("GPA hiện tại")
+  await btn(page, "Gửi").click()
+  await expect(page.getByText(/Đã có điểm · CPA/)).toBeVisible()
+  await go(page, "Bảng điểm")
+  await btn(page, "Xuất").click()
+  const downloads = page.waitForEvent("download", { timeout: 10000 })
+  await btn(page, "XLSX").click()
+  const file = info.outputPath("bangdiem.xlsx")
+  await (await downloads).saveAs(file)
+  await page.keyboard.press("Escape")
+  await btn(page, "Nhập").click()
+  await page.getByLabel("Chọn tệp").setInputFiles(file)
+  await expect(page.getByRole("dialog")).toContainText("Trùng ")
+  await expect(btn(page, "Nhập các dòng hợp lệ")).toBeDisabled()
 })

@@ -214,6 +214,8 @@ export function Simulator() {
           save={(c) => {
             if (draft.some((x) => x.id !== c.id && x.code === c.code && x.term === c.term))
               return notify("Trùng mã trong kỳ. Để học lại, chọn kỳ khác.")
+            if (draft.some((x) => x.id !== c.id && x.code === c.code && x.credits !== c.credits))
+              return notify("Số tín chỉ phải khớp giữa các lần học.")
             set([...draft.filter((x) => x.id !== c.id), c])
             open(null)
           }}
@@ -278,18 +280,19 @@ export function Strategy({ repeat = false }: { repeat?: boolean }) {
           {"required" in x && (
             <p>
               {x.required !== null
-                ? "Cần trung bình khoảng " +
+                ? "Cần trung bình được công nhận khoảng " +
                   fmt(x.required, 3) +
                   " / 4 trên " +
                   (x.add + x.repeat) +
                   " tín chỉ (gồm " +
                   x.repeat +
-                  " TC học lại sau F, trước làm tròn)."
+                  " TC học lại hoặc cải thiện, trước làm tròn)."
                 : "Không có tín chỉ mới."}{" "}
               {x.left > 0
                 ? "Kịch bản trần giả định " + x.left + " TC chưa khai báo đạt điểm hệ 4 tối đa."
                 : ""}{" "}
-              Điểm thấp nhất {fmt(x.minimum)}.
+              Mức thấp nhất trong các phương án xét {fmt(x.minimum)}
+              {x.left ? " (giả định 0 điểm cho tín chỉ chưa nhập)" : ""}.
             </p>
           )}
           {"blocked" in x && x.blocked && (
@@ -314,7 +317,7 @@ export function Strategy({ repeat = false }: { repeat?: boolean }) {
           <small>
             {repeat
               ? "Chỉ tính phần điểm tăng của cùng mã môn. Trần từng môn lấy từ hồ sơ."
-              : "Ít công sức xét điểm cũ cùng nhóm và độ khó. An toàn ưu tiên điểm cách xa trần và tránh F. Ít môn đếm các môn cần vượt kỳ vọng. Mục tiêu GPA riêng có thể cho phép trượt môn."}
+              : "Ít công sức xét điểm cũ cùng nhóm và độ khó. An toàn ưu tiên điểm cách xa trần và tránh F. Ít môn đếm các môn cần vượt kỳ vọng. Chỉ xét F nếu không thể qua môn với trần điểm đã đặt."}
           </small>
         </article>
         {valid &&

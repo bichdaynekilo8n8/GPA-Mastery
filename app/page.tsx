@@ -1,4 +1,5 @@
 "use client"
+import { baseURL, staticPages } from "@/lib/platform"
 import { lazy, Suspense, useEffect, useState } from "react"
 import {
   LayoutDashboard,
@@ -141,7 +142,7 @@ function Shell() {
         >
           <Icon />
           <span>{name}</span>
-          {i === 8 && <em>AI</em>}
+          {i === 8 && <em aria-hidden="true">AI</em>}
         </button>
       )
     })
@@ -164,7 +165,7 @@ function Shell() {
         <div className="brand">
           <button className="flat" onClick={() => go(0)} aria-label="GPA Mastery">
             <div className="mark">
-              <img src="/brand.webp" alt="" />
+              <img src={baseURL + "brand.webp"} alt="" />
             </div>
             <span>
               GPA <b>Mastery</b>
@@ -296,6 +297,12 @@ function Shell() {
               {demo ? "Mở hồ sơ cá nhân" : "Xem dữ liệu mẫu"}
             </button>
             <small>Dữ liệu mẫu và dữ liệu cá nhân được lưu riêng.</small>
+            {staticPages && (
+              <small>
+                Bản GitHub Pages chỉ lưu trên trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu
+                hoặc chuyển máy.
+              </small>
+            )}
             <button onClick={() => go(9)}>Cài đặt và sao lưu</button>
           </div>
         </Modal>
@@ -404,7 +411,7 @@ export default function Home() {
   if (!store.snap || !store.term)
     return (
       <div className="loading">
-        <img src="/brand.webp" alt="GPA Mastery" />
+        <img src={baseURL + "brand.webp"} alt="GPA Mastery" />
         GPA Mastery
       </div>
     )

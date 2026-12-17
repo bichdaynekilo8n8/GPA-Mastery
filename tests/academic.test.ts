@@ -226,3 +226,81 @@ test("Advisor phân biệt GPA kỳ với tích lũy", () => {
   const s = user(c(5), c(null, 3, "Y", "b"))
   assert.match(advise(s, "b", "Mục tiêu học kỳ 3.5", 0), /GPA kỳ tối đa 4.00/)
 })
+test("CSV tiếng Việt ưu tiên tổng kết, giữ số 0 và hai chữ số thập phân", () => {
+  const a = parseText(
+    '\ufeffMã môn,Tên môn,TC,Điểm,Điểm tổng kết\r\nX,"Tin, cơ bản",3,2,8,45\r\nY,Toán,1,9,0',
+    user(),
+    "a",
+  )
+  assert.deepEqual(a.errors, [])
+  assert.equal(a.rows[0].name, "Tin, cơ bản")
+  assert.equal(summary(a.rows).gpa, 3)
+  assert.deepEqual(
+    a.rows.map((c) => c.parts[0].score),
+    [8.45, 0],
+  )
+})
+test("CSV dấu chấm phẩy, tab, dấu sổ, có và không có hàng tiêu đề", () => {
+  for (const sep of [";", "\t", "|"]) {
+    const row = ["IT01", "Cơ sở dữ liệu", "3", "7,5"].join(sep)
+    const header = ["Mã học phần", "Tên HP", "Số tín chỉ", "Điểm hệ 10"].join(sep)
+    for (const data of [row, header + "\n" + row])
+      assert.equal(parseText(data, user(), "a").rows[0]?.parts[0].score, 7.5)
+  }
+})
+test("Không tự đoán cột, năm hay số TC khi nhập lại học phần", () => {
+  const header = "Mã môn,Tên môn,TC,Điểm,Học kỳ,Năm\n"
+  for (const data of [
+    "Mã môn,Tên môn,TC,Điểm chữ\nX,Toán,3,A",
+    'Mã môn,Tên môn,TC,Điểm\nX,"Toán,3,9',
+    header + "X,Toán,4,8,2,2025",
+    header + "X,Toán,3,8,2,",
+    header + "X,Toán,3,8,2,2025-2029",
+    header + "X,Toán,3,2,5,6,2,2025",
+    "1 IT101 Lập trình C 3 8 7 9 8,5 A",
+  ]) {
+    const out = parseText(data, user(c(6)), "a")
+    assert.equal(out.rows.length, 0, data)
+    assert.ok(out.errors.length)
+  }
+  const out = parseText(header + "X,Toán,3,8,2,2025-2026", user(c(6)), "a")
+  assert.equal(out.rows[0].term, "b")
+})
+test("OCR văn bản với STT, dấu phẩy và điểm chữ cuối dòng", () => {
+  const out = parseText("1 IT101 Lập trình C 3 8,5 A\n2 MA1 Giải tích 1 2 7.0 B", user(), "a")
+  assert.deepEqual(
+    out.rows.map((r) => [r.code, r.name, r.credits, r.parts[0].score]),
+    [
+      ["IT101", "Lập trình C", 3, 8.5],
+      ["MA1", "Giải tích 1", 2, 7],
+    ],
+  )
+})
+test("Tối ưu điểm cải thiện đã đậu trừ phần điểm cũ, giữ đúng mẫu số", () => {
+  const s = user(c(5), c(7, 3, "Y"), c(null, 3, "X", "b"))
+  const p = plan(s, "b", "cumulative", "effort", 3.5)
+  assert.equal(p.repeat, 3)
+  assert.equal(p.add, 0)
+  assert.equal(p.required, 4)
+  assert.equal(p.peak.gpa, 3.5)
+  assert.equal(p.paths[0].choices[0].letter, "A")
+})
+test("Không đề xuất bỏ thi để giảm công sức, vẫn phát hiện trần dưới mức qua", () => {
+  const s = user(c(10), c(null, 3, "Y"))
+  const x = plan(s, "a", "semester", "effort", 1)
+  assert.equal(x.paths[0].choices[0].letter, "D")
+  s.courses[1].cap = 2
+  const blocked = plan(s, "a", "semester", "effort", 3)
+  assert.equal(blocked.possible, false)
+  assert.equal(blocked.peak.gpa, 2)
+})
+test("Môn bắt buộc không thể qua không sinh thêm tín chỉ A ảo", () => {
+  const s = user({ ...c(null), cap: 2 }, c(9, 3, "Y"))
+  s.program.total = 6
+  s.program.elective = 0
+  const result = plan(s, "a", "graduation", "effort", 2.5)
+  assert.equal(result.blocked, true)
+  assert.equal(result.left, 0)
+  assert.equal(result.peak.gpa, 2)
+  assert.equal(result.possible, false)
+})

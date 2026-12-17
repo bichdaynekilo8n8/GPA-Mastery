@@ -1,4 +1,5 @@
 "use client"
+import { baseURL, staticPages, storageKey } from "@/lib/platform"
 import { createContext, useContext, useState, useEffect, useRef } from "react"
 import { fresh, cache, push, remote, type Snapshot } from "@/lib/Sync"
 import { type Course, type State, state, ordered } from "@/lib/model"
@@ -80,23 +81,26 @@ export function usePlanner() {
       }
       if (cloud) {
         k = "user:" + cloud.user
-        if (localStorage.last && localStorage.last !== k) {
-          delete localStorage.last
-          delete localStorage.trusted
+        if (localStorage[storageKey("last")] && localStorage[storageKey("last")] !== k) {
+          delete localStorage[storageKey("last")]
+          delete localStorage[storageKey("trusted")]
         }
-        setFeatures(cloud)
-        owner.current = cloud.user
-        if (localStorage.trusted === "yes") localStorage.last = k
-      } else if (offline && localStorage.last && localStorage.trusted === "yes") k = localStorage.last
-      else if (offline && localStorage.masteryAccount !== "local") {
+        if (localStorage[storageKey("trusted")] === "yes") localStorage[storageKey("last")] = k
+      } else if (
+        offline &&
+        localStorage[storageKey("last")] &&
+        localStorage[storageKey("trusted")] === "yes"
+      )
+        k = localStorage[storageKey("last")]
+      else if (offline && localStorage[storageKey("masteryAccount")] !== "local") {
         notify("Cần mạng để xác nhận tài khoản trên thiết bị này.")
         return
       }
-      if (!offline && !cloud && localStorage.masteryAccount === "online") {
+      if (!offline && !cloud && localStorage[storageKey("masteryAccount")] === "online") {
         notify("Cần đăng nhập để tải hồ sơ.")
         return
       }
-      if (!offline) localStorage.masteryAccount = cloud ? "online" : "local"
+      if (!offline) localStorage[storageKey("masteryAccount")] = cloud ? "online" : "local"
     }
     let local: Snapshot | undefined
     try {
@@ -104,13 +108,15 @@ export function usePlanner() {
       if (local) state.parse(local.data)
     } catch {
       notify("Lỗi bộ nhớ trình duyệt. Hãy sao lưu JSON.")
-      local = undefined
+      if (local || (current.current && !cloud)) return
     }
     const conflict = cloud && local?.dirty && local.revision !== cloud.revision
     if (cloud && !local?.dirty && cloud.data) {
       local = { revision: cloud.revision, dirty: false, data: cloud.data, log: local?.log ?? [] }
       await cache(k, local).catch(() => notify("Không thể lưu ngoại tuyến"))
     }
+    owner.current = k.startsWith("user:") ? k.slice(5) : ""
+    setFeatures({ qldt: cloud?.qldt ?? false, advisor: cloud?.advisor ?? false })
     setSync(
       conflict
         ? "Xung đột"
@@ -123,33 +129,41 @@ export function usePlanner() {
               : "Trên thiết bị",
     )
     setDemo(isDemo)
-    localStorage.profile = isDemo ? "demo" : "personal"
+    localStorage[storageKey("profile")] = isDemo ? "demo" : "personal"
     show(local ?? fresh(isDemo), k, true)
   }
   useEffect(() => {
-    setDark(localStorage.theme === "dark")
-    setEnglish(localStorage.lang === "en")
+    setDark(localStorage[storageKey("theme")] === "dark")
+    setEnglish(localStorage[storageKey("lang")] === "en")
     const load = () =>
-      open(localStorage.profile !== "personal").then(() => {
-        if (!current.current) void open(true)
+      open(localStorage[storageKey("profile")] !== "personal").then(() => {
+        if (!current.current)
+          void open(true).then(() => {
+            if (!current.current) {
+              show(fresh(true), "demo", true)
+              notify("Không đọc được hồ sơ mẫu đã lưu.")
+            }
+          })
       })
     void load()
     if ("serviceWorker" in navigator && import.meta.env.PROD) {
       navigator.serviceWorker
-        .register("/sw.js")
+        .register(baseURL + "sw.js", { scope: baseURL, updateViaCache: "none" })
         .then(() => navigator.serviceWorker.ready)
         .then((w) =>
-          w.active?.postMessage({
-            preload: [
-              "/",
-              "/brand.webp",
-              "/manifest.webmanifest",
-              ...performance
-                .getEntriesByType("resource")
-                .map((r) => new URL(r.name).pathname)
-                .filter((p) => /\.(js|css|woff2)$/.test(p)),
-            ],
-          }),
+          staticPages
+            ? undefined
+            : w.active?.postMessage({
+                preload: [
+                  "/",
+                  "/brand.webp",
+                  "/manifest.webmanifest",
+                  ...performance
+                    .getEntriesByType("resource")
+                    .map((r) => new URL(r.name).pathname)
+                    .filter((p) => /\.(js|css|woff2)$/.test(p)),
+                ],
+              }),
         )
         .catch(() => notify("Chưa kích hoạt được bộ nhớ PWA"))
     }
@@ -165,6 +179,7 @@ export function usePlanner() {
     try {
       const local = current.current,
         cloud = await remote()
+      if (owner.current !== key.slice(5)) return
       if (!cloud || "user:" + cloud.user !== key) {
         setSync("Cần xác thực")
         return
@@ -184,11 +199,17 @@ export function usePlanner() {
         return
       }
       const resp = await push({ ...local, revision: cloud.revision }, owner.current)
+      if (owner.current !== key.slice(5)) return
       if (resp === "conflict") {
         setSync("Xung đột")
         return
       }
-      if (!current.current || localStorage.profile === "demo" || "user:" + owner.current !== key) return
+      if (
+        !current.current ||
+        localStorage[storageKey("profile")] === "demo" ||
+        "user:" + owner.current !== key
+      )
+        return
       const newer = current.current !== local
       const n = { ...current.current, dirty: newer, revision: cloud.revision + 1 }
       current.current = n
@@ -253,11 +274,11 @@ export function usePlanner() {
     window.scrollTo(0, 0)
   }
   function toggle() {
-    localStorage.theme = dark ? "light" : "dark"
+    localStorage[storageKey("theme")] = dark ? "light" : "dark"
     setDark(!dark)
   }
   function language() {
-    localStorage.lang = english ? "vi" : "en"
+    localStorage[storageKey("lang")] = english ? "vi" : "en"
     setEnglish(!english)
   }
   function t(vi: string, alt: string) {

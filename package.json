@@ -15,7 +15,11 @@
     "lint": "oxlint app lib components tests",
     "typecheck": "tsc --noEmit",
     "prebuild": "node scripts/assets.mjs",
-    "predev": "node scripts/assets.mjs"
+    "predev": "node scripts/assets.mjs",
+    "build:pages": "node scripts/assets.mjs && vite build --config vite.pages.ts && node scripts/precache.mjs",
+    "preview:pages": "vite preview --config vite.pages.ts",
+    "deploy:pages": "npm run build:pages && node scripts/deploy-pages.mjs",
+    "test:pages": "npm run build:pages && playwright test -c playwright.pages.ts"
   },
   "dependencies": {
     "lucide-react": "^1.31.0",

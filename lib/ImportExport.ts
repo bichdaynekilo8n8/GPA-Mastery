@@ -1,3 +1,4 @@
+import { baseURL } from "./platform"
 import Papa from "papaparse"
 import {
   blank,
@@ -151,6 +152,33 @@ export async function output(s: State, what: string, kind: string) {
   }
 }
 export type Preview = { rows: Course[]; errors: string[]; restore?: State; raw?: string }
+const codes = ["ma mon", "ma hp", "ma hoc phan", "ma mon hoc", "code"]
+const names = ["ten mon", "ten mon hoc", "ten hoc phan", "name", "ten hp"]
+const units = ["tin chi", "so tin chi", "tc", "stc", "credits"]
+const scores = [
+  "diem tong ket hp",
+  "diem tong ket",
+  "diem hoc phan",
+  "diem he 10",
+  "he 10",
+  "diem so",
+  "score",
+  "diem",
+]
+const normalizeHeader = (x: unknown) => normal(String(x)).trim().replace(/\s+/g, " ")
+function indexOfColumn(header: string[], aliases: string[]) {
+  for (const alias of aliases) {
+    const index = header.indexOf(alias)
+    if (index !== -1) return index
+  }
+  return -1
+}
+const empty = (value: unknown) => value == null || !String(value).trim()
+const numberCell = (value: unknown) => {
+  const v = String(value).trim()
+  return /^\d+(?:[.,]\d+)?$/.test(v) ? Number(v.replace(",", ".")) : NaN
+}
+
 export function preview(data: unknown, s: State, term: string): Preview {
   const rows: Course[] = [],
     errors: string[] = []
@@ -160,36 +188,51 @@ export function preview(data: unknown, s: State, term: string): Preview {
     throw Error("Bản sao lưu không hợp lệ.")
   }
   const seen = new Set(s.courses.map((c) => c.term + "|" + c.code))
-  const header = Array.isArray(data[0]) ? data[0].map((x) => normal(String(x)).trim()) : []
-  const has = header.some((x) => ["ma mon", "code", "ma hp", "ma hoc phan"].includes(x))
-  const pick = (names: string[], fallback: number) =>
-    has ? header.findIndex((x) => names.includes(x)) : fallback
-  for (const [i, row] of data.slice(has ? 1 : 0).entries()) {
+  const ids = new Set(s.courses.map((c) => c.id))
+  const creditsByCode = new Map(s.courses.map((c) => [c.code, c.credits]))
+  const header = Array.isArray(data[0]) ? data[0].map(normalizeHeader) : []
+  const has = indexOfColumn(header, codes) >= 0
+  const pick = (aliases: string[], fallback: number) => (has ? indexOfColumn(header, aliases) : fallback)
+  if (
+    has &&
+    (pick(names, -1) < 0 ||
+      pick(units, -1) < 0 ||
+      (pick(scores, -1) < 0 && !header.includes("thanh phan")))
+  )
+    return { rows, errors: ["Cần cột tên môn, tín chỉ và điểm hệ 10 hoặc thành phần."] }
+  const offset = has ? 1 : 0
+  for (const [i, row] of data.slice(offset).entries()) {
+    const line = "Dòng " + (i + offset + 1) + " · "
+    if (rows.length + s.courses.length >= 600) {
+      errors.push("Hồ sơ chỉ chứa tối đa 600 lượt học. Đã dừng tại dòng " + (i + offset + 1))
+      break
+    }
     let raw = row
     if (Array.isArray(row)) {
-      const column = (names: string[], fallback = -1) => row[pick(names, fallback)]
-      const code = String(column(["ma mon", "ma hp", "ma hoc phan", "code"], 0) ?? "").trim(),
-        name = String(column(["ten mon", "ten hoc phan", "name", "ten hp"], 1) ?? "")
-      const value = column(
-        [
-          "diem",
-          "diem tong ket",
-          "diem tong ket hp",
-          "diem he 10",
-          "diem so",
-          "diem hoc phan",
-          "score",
-          "he 10",
-        ],
-        3,
-      )
+      if ((has && row.length !== header.length) || (!has && (row.length < 4 || row.length > 6))) {
+        errors.push(line + "Số cột không khớp. Kiểm tra dấu phân cách.")
+        continue
+      }
+      const column = (aliases: string[], fallback = -1) => row[pick(aliases, fallback)]
+      const code = String(column(codes, 0) ?? "").trim(),
+        name = String(column(names, 1) ?? "")
+      const value = column(scores, 3)
       const n = column(["hoc ky", "semester"], 4),
         year = column(["nam", "nam hoc", "year"], 5)
+      const y = String(year)
+        .trim()
+        .match(/^(\d{4})(?:\s*[-–/]\s*(\d{4}))?$/)
       const id =
-        n && year ? s.terms.find((t) => t.n === +n && t.year === +String(year).slice(0, 4))?.id : term
-      let parts = direct(
-        value == null || String(value).trim() === "" ? null : Number(String(value).replace(",", ".")),
-      )
+        empty(n) && empty(year)
+          ? term
+          : y && (!y[2] || +y[2] === +y[1] + 1)
+            ? s.terms.find((t) => t.n === numberCell(n) && t.year === +y[1])?.id
+            : undefined
+      if (!id) {
+        errors.push(line + "Kiểm tra học kỳ và năm học đã tạo.")
+        continue
+      }
+      let parts = direct(empty(value) ? null : numberCell(value))
       const serialized = column(["thanh phan"])
       if (serialized)
         try {
@@ -202,7 +245,7 @@ export function preview(data: unknown, s: State, term: string): Preview {
         ...blank(id ?? ""),
         code,
         name,
-        credits: Number(column(["tin chi", "so tin chi", "tc", "credits"], 2)),
+        credits: numberCell(column(units, 2)),
         mode: column(["che do"]) || "regular",
         group: column(["nhom"]) || "Nhập tệp",
         elective: !!Number(column(["tu chon"])),
@@ -218,88 +261,68 @@ export function preview(data: unknown, s: State, term: string): Preview {
     }
     const c = course.safeParse(raw)
     if (!c.success) {
-      errors.push("Dòng " + (i + 1) + " · Sai mã, kỳ, tín chỉ hoặc điểm. Kiểm tra kỳ đã tạo.")
+      errors.push(line + "Sai mã, tên, kỳ, tín chỉ, trọng số hoặc điểm.")
       continue
     }
     const key = c.data.term + "|" + c.data.code
-    if (seen.has(key) || [...s.courses, ...rows].some((x) => x.id === c.data.id)) {
+    if (seen.has(key) || ids.has(c.data.id)) {
       errors.push("Trùng " + c.data.code + " · bỏ qua")
       continue
     }
+    if (creditsByCode.has(c.data.code) && creditsByCode.get(c.data.code) !== c.data.credits) {
+      errors.push(line + "Số tín chỉ của " + c.data.code + " không khớp lần học khác.")
+      continue
+    }
+    ids.add(c.data.id)
+    creditsByCode.set(c.data.code, c.data.credits)
     seen.add(key)
     rows.push(c.data)
   }
   return { rows, errors }
 }
-function hasTableHeader(line: string) {
-  const value = normal(line)
-  return (
-    /\bma\s*(mon|hp|hoc phan)\b|\bcode\b/.test(value) &&
-    /\b(tin chi|so tin chi|credits|\btc\b)/.test(value) &&
-    /\b(diem|score|grade)\b/.test(value)
-  )
-}
-
-function repairDecimalComma(rows: string[][]): string[][] {
+function repairDecimalComma(rows: string[][]) {
   if (rows.length < 2) return rows
-  const header = rows[0].map((cell) => normal(cell).trim())
-  const scoreIndex = header.findIndex((cell) =>
-    [
-      "diem",
-      "diem tong ket",
-      "diem tong ket hp",
-      "diem he 10",
-      "diem so",
-      "diem hoc phan",
-      "score",
-      "he 10",
-    ].includes(cell),
-  )
-  if (scoreIndex < 0) return rows
-
-  return [
-    rows[0],
-    ...rows.slice(1).map((row) => {
-      if (row.length !== header.length + 1 || scoreIndex + 1 >= row.length) return row
-      const whole = row[scoreIndex].trim()
-      const fraction = row[scoreIndex + 1].trim()
-      if (!/^\d{1,2}$/.test(whole) || !/^\d$/.test(fraction) || Number(whole + "." + fraction) > 10)
-        return row
-      const repaired = [...row]
-      repaired.splice(scoreIndex, 2, whole + "." + fraction)
-      return repaired
-    }),
-  ]
+  const header = rows[0].map(normalizeHeader)
+  const scoreIndex = indexOfColumn(header, scores)
+  if (scoreIndex < 0 || indexOfColumn(header, codes) < 0) return rows
+  return rows.map((row) => {
+    if (row.length !== header.length + 1) return row
+    const whole = row[scoreIndex].trim(),
+      fraction = row[scoreIndex + 1].trim()
+    if (!/^\d{1,2}$/.test(whole) || !/^\d{1,2}$/.test(fraction) || Number(whole + "." + fraction) > 10)
+      return row
+    const repaired = [...row]
+    repaired.splice(scoreIndex, 2, whole + "." + fraction)
+    return repaired
+  })
 }
-
-export function parseText(text: string, s: State, term: string) {
-  const normalizedText = text.replace(/^\uFEFF/, "").replace(/\r/g, "")
-  const lines = normalizedText.split("\n").filter((line) => line.trim())
-  if (!lines.length) return { rows: [], errors: [] }
-
-  if (hasTableHeader(lines[0]) && /[,;\t|]/.test(lines[0])) {
-    const first = lines[0]
-    const delimiter =
-      first.includes("\t") || first.includes("|") ? "\t" : first.includes(";") ? ";" : ","
-    const source = delimiter === "\t" ? normalizedText.replace(/\|/g, "\t") : normalizedText
-    const parsed = Papa.parse<string[]>(source.trim(), { delimiter, skipEmptyLines: true })
-    const rows = repairDecimalComma(parsed.data)
-    const result = preview(rows, s, term)
-    if (parsed.errors.length) {
-      result.errors.unshift(
-        ...parsed.errors
+export function parseText(text: string, s: State, term: string): Preview {
+  const source = text
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .trim()
+  if (!source) return { rows: [], errors: ["Chưa có dòng dữ liệu."] }
+  const lines = source.split("\n").filter((line) => line.trim())
+  const first = lines[0]
+  const delimiter = ["\t", ";", "|", ","].find((d) => first.split(d).length >= 4)
+  if (delimiter) {
+    const parsed = Papa.parse<string[]>(source, { delimiter, skipEmptyLines: "greedy" })
+    if (parsed.errors.length)
+      return {
+        rows: [],
+        errors: parsed.errors
           .slice(0, 10)
-          .map((error) => "Dòng CSV " + (error.row + 1) + " · " + error.message),
-      )
-    }
-    return result
+          .map((e) => "Dòng CSV " + ((e.row ?? 0) + 1) + " · " + e.message),
+      }
+    return preview(delimiter === "," ? repairDecimalComma(parsed.data) : parsed.data, s, term)
   }
-
+  // Whitespace-only OCR has no column boundaries. Reject ambiguous numeric tails.
   const pattern =
-    /^(?:\d{1,3}\s+)?([A-Z0-9][A-Z0-9._-]{0,35})[\s,;|\t]+(.+?)[\s,;|\t]+(\d{1,3})[\s,;|\t]+(\d+(?:[.,]\d+)?)(?:[\s,;|\t]+([A-F](?:\+)?|[PXIR]))?$/i
+    /^(?:\d{1,3}\s+)?([A-Z0-9][A-Z0-9._-]{0,35})\s+(.+?)\s+(\d{1,3})\s+(\d+(?:[.,]\d+)?)(?:\s+(?:[A-F]\+?|[PXIR]))?$/i
   const raw = lines.map((line) => {
     const match = line.trim().match(pattern)
-    return match ? match.slice(1, 5) : [line.trim()]
+    if (!match || /(?:^|\s)\d+(?:[.,]\d+)?\s+\d+(?:[.,]\d+)?$/.test(match[2])) return [line.trim()]
+    return match.slice(1, 5)
   })
   return preview(raw, s, term)
 }
@@ -307,7 +330,7 @@ export async function ocr(file: File, progress: (s: string) => void) {
   let engine: import("tesseract.js").Worker | undefined
   async function scan(input: File | HTMLCanvasElement) {
     const { createWorker } = await import("tesseract.js")
-    const base = location.origin + "/reader/"
+    const base = location.origin + baseURL + "reader/"
     engine ??= await createWorker("vie", 1, {
       workerPath: base + "worker.min.js",
       corePath: base + "tesseract-core-lstm.wasm.js",
@@ -319,7 +342,7 @@ export async function ocr(file: File, progress: (s: string) => void) {
   try {
     if (!file.name.toLowerCase().endsWith(".pdf")) return await scan(file)
     const pdf = await import("pdfjs-dist")
-    pdf.GlobalWorkerOptions.workerSrc = "/reader/pdf.worker.min.mjs"
+    pdf.GlobalWorkerOptions.workerSrc = baseURL + "reader/pdf.worker.min.mjs"
     const doc = await pdf.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
     if (doc.numPages > 30) throw Error("Vui lòng chia tệp thành tối đa 30 trang.")
     const lines = []

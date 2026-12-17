@@ -2,6 +2,19 @@
 
 Ứng dụng lập kế hoạch GPA bằng tiếng Việt, ưu tiên sinh viên UTE-UDN. Dùng React 19, TypeScript strict, Next.js App Router qua Vinext/Vite, Recharts, IndexedDB, PWA và Cloudflare D1. Các phép tính chạy trên máy. Mặc định không cần tài khoản AI.
 
+## GitHub Pages
+
+Địa chỉ dự kiến của repo là [GPA Mastery](https://bichdaynekilo8n8.github.io/GPA-Mastery/). Nhánh `main` chứa mã nguồn, nhánh `gh-pages` chỉ chứa bản đã biên dịch. Chọn **Settings → Pages → Deploy from a branch → gh-pages → /(root) → Save** nếu GitHub chưa chọn nguồn xuất bản.
+
+Bản Pages chạy ngay trong trình duyệt. Nhấn **Hồ sơ → Mở hồ sơ cá nhân** để bắt đầu với bảng điểm trống. Hồ sơ, các kịch bản và lịch nằm trong IndexedDB của trình duyệt đó. Bản này có tư vấn tiếng Việt bằng thuật toán, OCR và hỗ trợ ngoại tuyến sau khi tải xong bộ nhớ PWA. Không có đăng nhập máy chủ, đồng bộ đám mây hoặc gateway AI và QLĐT. Chuyển máy bằng **Xuất → Bản sao lưu toàn bộ hồ sơ → JSON**. Tránh đăng dữ liệu cá nhân hoặc khóa API lên repo. Các dự án Pages cùng tên miền dùng chung nguồn lưu trữ của trình duyệt. Chỉ lưu dữ liệu trên thiết bị riêng và tên miền tin cậy.
+
+Sau khi cài Node và chạy `npm ci`, dùng các lệnh sau từ thư mục gốc.
+
+- `npm run build:pages` tạo thư mục `out` cho đường dẫn `/GPA-Mastery/`. Đặt biến môi trường `PAGES_BASE` nếu đổi tên repo hoặc dùng tên miền riêng.
+- `npm run preview:pages` chạy thử tại `http://localhost:4173/GPA-Mastery/`.
+- `npx playwright install chromium` rồi `npm run test:pages` để build và chạy E2E desktop, mobile trên cổng 4187. Có thể đặt `CHROMIUM_PATH` để chọn trình duyệt đã cài.
+- `npm run deploy:pages` build và cập nhật nhánh `gh-pages` của `origin` bằng Git đã xác thực, không đổi nhánh làm việc, không ép ghi đè. Chạy từ mã nguồn đã lưu vào Git. Muốn chỉ kiểm tra danh sách tệp sau khi build, dùng `node scripts/deploy-pages.mjs --dry-run`.
+
 ## Chạy trên máy
 
 Cài Node.js 22.13 trở lên, khuyến nghị Node 24. Giải nén cả thư mục, giữ các tệp ẩn. Trong PowerShell hoặc Terminal tại thư mục chứa package.json, chạy
@@ -27,7 +40,7 @@ Mở URL localhost được in ra, thường là http://localhost:5173. Lần đ
 - Tính GPA từng kỳ trên lần học kỳ đó. CPA chọn một kết quả mỗi mã đến hết kỳ chọn, nếu trượt lấy lần sau và cải thiện lấy cao nhất. Miễn R cộng tín chỉ. P cần 5, không tính GPA. Bảo lưu có điểm dùng như một kết quả được công nhận. Ngoài GPA vẫn cộng tín chỉ đã đạt. I và X chờ điểm. Nhập tổng kết trực tiếp khi nhà trường đã công bố kết quả. Môn đủ 2 TC thường yêu cầu ít nhất ba đầu điểm theo QĐ 475.
 - Ví dụ 3 TC đạt A, 2 TC đạt B, 1 TC trượt cho (12 + 6 + 0) / 6 = 3,00. Học lại môn cuối lên A thì CPA là 22 / 6 = 3,67. Với trọng số 20/30/50 và hai điểm đầu 9, 8 thì 8,50 cuối kỳ cho tổng thô 8,45 và làm tròn thành 8,5.
 - Bộ giải tìm nhị phân trên bước 0,01, kiểm tra lại từng tổ hợp bằng cùng hàm chấm. Dòng cân bằng tối thiểu hóa mức điểm cao nhất còn cần. Các dòng khác là phương án khả thi. Mô phỏng tách bản sao và tính lại theo quy chế hiện hành. Các mức min/max giữ nguyên điểm đã biết.
-- Tối ưu dùng quy hoạch động theo tổng điểm tín chỉ. Giữ 3 đường tốt nhất cho mỗi tổng. Trên 60 nhóm hoặc 3.000 tổng trung gian chỉ đưa phương án trần và cảnh báo. Nếu nhiều lần cùng mã đều chưa hoàn tất, ưu tiên lần mới nhất. Mục tiêu học kỳ và CPA cho phép F. Phần tốt nghiệp ưu tiên đạt môn và giả định các tín chỉ chưa biết ở trần khi so kịch bản. Tự nhập các môn dự kiến để có đề xuất cụ thể. Lộ trình phân bổ đều tải học, ưu tiên thay F bắt buộc. Mức an toàn và công sức là tiêu chí xếp hạng xác định, không phải xác suất. Kiểm tra tiên quyết theo mã đã qua, không thay thế đăng ký tín chỉ.
+- Tối ưu dùng quy hoạch động theo tổng điểm tín chỉ. Giữ 3 đường tốt nhất cho mỗi tổng. Trên 60 nhóm hoặc 3.000 tổng trung gian chỉ đưa phương án trần và cảnh báo. Nếu nhiều lần cùng mã đều chưa hoàn tất, ưu tiên lần mới nhất. Bộ tối ưu ưu tiên qua môn, chỉ giữ F khi không thể đạt với trần hiện tại. Với môn cải thiện, mức trung bình cần đạt dùng điểm được công nhận sau thay thế. Phần tốt nghiệp dành tín chỉ cho từng môn đã khai báo một lần và giả định các tín chỉ chưa biết ở trần khi so kịch bản. Tự nhập các môn dự kiến để có đề xuất cụ thể. Lộ trình phân bổ đều tải học, ưu tiên thay F bắt buộc. Mức an toàn và công sức là tiêu chí xếp hạng xác định, không phải xác suất. Kiểm tra tiên quyết theo mã đã qua, không thay thế đăng ký tín chỉ.
 - Chỉ dự đoán hạng, không kết luận đủ điều kiện tốt nghiệp hay trúng học bổng. Nhập số TC phải học lại và thông tin kỷ luật để xét hạ hạng theo QĐ 475. Chưa tích hợp lịch học vụ trường. Tiếng Anh hỗ trợ điều hướng và các thẻ chính, các biểu mẫu nghiệp vụ vẫn dùng tiếng Việt.
 
 ## Dữ liệu và đồng bộ

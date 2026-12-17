@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useApp } from "./store"
 import { Modal, Field, Picker } from "./UI"
 import { headers } from "@/lib/Sync"
+import { termName } from "@/lib/model"
 import { grade } from "@/lib/GPAEngine"
 import { fmt } from "@/lib/GradingRules"
 import { output, preview, parseText, ocr, type Preview } from "@/lib/ImportExport"
@@ -9,7 +10,7 @@ export function Data() {
   const { s, modal, setModal, term, features, demo, notify, commit } = useApp(),
     [what, select] = useState("courses"),
     [p, set] = useState<Preview>(),
-    [raw, write] = useState(""),
+    [raw, write] = useState<string>(),
     [busy, wait] = useState(""),
     [error, warn] = useState(""),
     [source, keepSource] = useState<{ kind: "text" | "rows"; value: unknown }>()
@@ -25,7 +26,7 @@ export function Data() {
     warn("")
     set(undefined)
     keepSource(undefined)
-    write("")
+    write(undefined)
     try {
       if (!file) {
         const res = await fetch("/api/adapter", {
@@ -113,7 +114,7 @@ export function Data() {
           )}
           {busy && <p role="status">{busy}</p>}
           {error && <b className="bad">{error}</b>}
-          {raw && (
+          {raw !== undefined && (
             <>
               <textarea
                 aria-label="Dữ liệu nhận diện"
@@ -157,6 +158,7 @@ export function Data() {
                     <tr>
                       <th>Mã</th>
                       <th>Tên</th>
+                      <th>Học kỳ</th>
                       <th>TC</th>
                       <th>Điểm</th>
                     </tr>
@@ -166,6 +168,7 @@ export function Data() {
                       <tr key={c.id}>
                         <td>{c.code}</td>
                         <td>{c.name}</td>
+                        <td>{termName((p.restore ?? s).terms.find((t) => t.id === c.term)!)}</td>
                         <td>{c.credits}</td>
                         <td>{fmt(grade(c, p.restore?.rules ?? s.rules).ten)}</td>
                       </tr>

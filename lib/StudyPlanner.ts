@@ -19,7 +19,8 @@ export function priorities(s: State, now: number) {
         left = due ? days(due, now) : 30
       const [, max] = bounds(c, s.rules, c.cap)
       const target =
-        [...s.rules.bands].reverse().find((b) => b.points >= s.goals.semester) ?? s.rules.bands[0]
+        [...s.rules.bands].reverse().find((b) => b.letter !== "F" && b.points >= s.goals.semester) ??
+        s.rules.bands[0]
       const need = solve(c, s.rules, target.min, c.cap)[0],
         pass = solve(c, s.rules, s.rules.pass, c.cap)[0]
       const avg = (row: number[] | undefined) => (row ? Math.max(...row) : null)
